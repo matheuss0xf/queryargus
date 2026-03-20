@@ -1,0 +1,32 @@
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.uv-cache/
+
+# Build and packaging artifacts
+dist/
+build/
+*.egg-info/
+pip-wheel-metadata/
+
+# Coverage and reports
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+traces/
+artifacts/
+*_queryargus_report/
+
+# Local environment and editor files
+.python-version
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
