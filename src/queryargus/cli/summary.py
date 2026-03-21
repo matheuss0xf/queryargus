@@ -21,7 +21,7 @@ def render_summary(summary: dict[str, Any]) -> str:
         n_plus_one_count = int(summary.get("n_plus_one_sequences_detected", n_plus_one or 0))
 
     lines: list[str] = [
-        "## 🔍 QueryArgus Report",
+        "## QueryArgus Report",
         "",
         "| Metric | Value |",
         "|---|---|",
@@ -36,7 +36,7 @@ def render_summary(summary: dict[str, Any]) -> str:
     ]
 
     # Status
-    status_icon = "✅" if pct >= 80 and n_plus_one_count == 0 else "⚠️"
+    status_icon = "OK" if pct >= 80 and n_plus_one_count == 0 else "Attention"
     lines.append(
         f"**Status**: {status_icon} ",
     )
@@ -70,8 +70,8 @@ def render_summary(summary: dict[str, Any]) -> str:
             ep_scoped = ep_manual + ep_inferred
             ep_pct = round(float(ep_scoped / qc) * 100, 1) if qc else 0.0
             ep_n1 = int(ep.get("n_plus_one_count", 0))
-            icon = "🔴" if ep_pct < 50 else ("🟡" if ep_pct < 80 else "🟢")
-            lines.append(f"| {name} | {qc} | {icon} {ep_pct}% | {ep_n1} |")
+            level = "low" if ep_pct < 50 else ("medium" if ep_pct < 80 else "high")
+            lines.append(f"| {name} | {qc} | {level} {ep_pct}% | {ep_n1} |")
 
     # Hotspots
     hotspots = summary.get("hotspots", {}).get("fingerprints", [])
@@ -81,7 +81,7 @@ def render_summary(summary: dict[str, Any]) -> str:
             lines.extend(
                 [
                     "",
-                    "### 🔥 Top Hotspots",
+                    "### Top Hotspots",
                     "",
                     "| Fingerprint | Queries | Duration | Share |",
                     "|---|---|---|---|",

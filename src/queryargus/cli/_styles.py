@@ -426,6 +426,51 @@ h3 {
   gap: 16px;
 }
 
+.signal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.signal-card {
+  background: linear-gradient(180deg, var(--card-hover), var(--card));
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 16px;
+}
+
+.signal-card .eyebrow {
+  margin-bottom: 8px;
+}
+
+.signal-card h4 {
+  font-size: 1rem;
+  line-height: 1.35;
+  margin-bottom: 8px;
+  letter-spacing: -.02em;
+}
+
+.signal-card p {
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.next-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.next-steps li {
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.next-steps code {
+  font-size: .9em;
+}
+
 /* Tables */
 table {
   width: 100%;
@@ -638,7 +683,7 @@ function toggleTheme() {
 function updateToggleUI(t) {
   const i = document.getElementById('theme-icon');
   const l = document.getElementById('theme-label');
-  if (i) i.textContent = t === 'dark' ? '☀️' : '🌙';
+  if (i) i.textContent = t === 'dark' ? 'Light' : 'Dark';
   if (l) l.textContent = t === 'dark' ? 'Light mode' : 'Dark mode';
 }
 
@@ -704,7 +749,7 @@ FONT_LINKS = (
 
 THEME_TOGGLE_HTML = (
     '<button class="theme-toggle" onclick="toggleTheme()" id="theme-toggle">'
-    '<span id="theme-icon">🌙</span> '
+    '<span id="theme-icon">Dark</span> '
     '<span id="theme-label">Dark mode</span>'
     "</button>"
 )

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.2] - 2026-03-21
+
+### Changed
+
+- Improved HTML report usability with guided investigation sections such as "Where To Start" and "Recommended Next Steps".
+- Added source locations directly to N+1 tables so reports point to the code path involved in repeated query sequences.
+- Improved CLI output handling so badge and summary generation create parent directories automatically.
+- Made HTML report output validation clearer when `--output` points to an existing file instead of a directory.
+- Removed visual emojis from report and summary output for a more sober open source presentation.
+
 ## [0.1.1] - 2026-03-20
 
 ### Added

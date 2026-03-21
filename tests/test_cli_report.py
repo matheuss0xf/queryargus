@@ -6,7 +6,7 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from queryargus.cli.report import load_traces, main, summarize_rows
@@ -143,19 +143,49 @@ class CliReportTests(unittest.TestCase):
         self.assertIn("QueryArgus Coverage Report", index_report)
         self.assertIn("GET /stores", index_report)
         self.assertIn("entrypoints/", index_report)
+        self.assertIn("Where To Start", index_report)
+        self.assertIn("Recommended Next Steps", index_report)
+        self.assertIn("N+1 risk", index_report)
         self.assertIn("Hotspot Fingerprints", index_report)
         self.assertIn("N+1 Sequences", index_report)
+        self.assertIn("Source</th><th>Context</th><th>Confidence</th>", index_report)
+        self.assertIn("app/repositories/stores.py:42", index_report)
         self.assertIn("GET /stores", detail_report)
+        self.assertIn("Where To Start", detail_report)
+        self.assertIn("Recommended Next Steps", detail_report)
+        self.assertIn("loop often lives in a service", detail_report)
         self.assertIn("stores.list", detail_report)
         self.assertIn("inferred", detail_report)
         self.assertIn("app/repositories/stores.py:42", detail_report)
         self.assertIn("Hotspot Sources", detail_report)
         self.assertIn("N+1 Sequences", detail_report)
+        self.assertIn("Source</th><th>Context</th><th>Confidence</th>", detail_report)
+
+    def test_main_rejects_html_output_when_path_is_existing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "traces.jsonl"
+            output_file = Path(tmpdir) / "report.svg"
+            row = {
+                "trace_id": "trc_1",
+                "status": "ok",
+                "entrypoint": {"name": "stock.endpoint"},
+                "queries": [],
+            }
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            output_file.write_text("existing", encoding="utf-8")
+
+            stderr = io.StringIO()
+            with self.assertRaises(SystemExit) as exc:
+                with redirect_stderr(stderr):
+                    main([str(path), "--format", "html", "--output", str(output_file)])
+
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("--format html expects --output to be a directory path", stderr.getvalue())
 
     def test_main_writes_n_plus_one_badge(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "traces.jsonl"
-            output_path = Path(tmpdir) / "n-plus-one.svg"
+            output_path = Path(tmpdir) / "artifacts" / "badges" / "n-plus-one.svg"
             row = {
                 "trace_id": "trc_1",
                 "name": "GET /stores",
@@ -208,6 +238,7 @@ class CliReportTests(unittest.TestCase):
                 )
 
             output = buffer.getvalue()
+            self.assertTrue(output_path.exists())
             svg = output_path.read_text(encoding="utf-8")
 
         self.assertEqual(exit_code, 0)
@@ -218,7 +249,7 @@ class CliReportTests(unittest.TestCase):
     def test_main_writes_markdown_summary_with_n_plus_one_warning(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "traces.jsonl"
-            output_path = Path(tmpdir) / "summary.md"
+            output_path = Path(tmpdir) / "artifacts" / "reports" / "summary.md"
             row = {
                 "trace_id": "trc_1",
                 "name": "GET /stores",
@@ -261,6 +292,7 @@ class CliReportTests(unittest.TestCase):
                 exit_code = main([str(path), "--format", "summary", "--output", str(output_path)])
 
             output = buffer.getvalue()
+            self.assertTrue(output_path.exists())
             summary_md = output_path.read_text(encoding="utf-8")
 
         self.assertEqual(exit_code, 0)

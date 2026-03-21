@@ -21,10 +21,10 @@ class SummaryTests(unittest.TestCase):
             "entrypoint_coverage": [],
         }
         md = render_summary(summary)
-        self.assertIn("## 🔍 QueryArgus Report", md)
+        self.assertIn("## QueryArgus Report", md)
         self.assertIn("| Total Queries | 100 |", md)
         self.assertIn("80.0%", md)
-        self.assertIn("✅", md)
+        self.assertIn("**Status**: OK", md)
 
     def test_warns_on_low_coverage(self) -> None:
         summary = {
@@ -39,7 +39,7 @@ class SummaryTests(unittest.TestCase):
             "entrypoint_coverage": [],
         }
         md = render_summary(summary)
-        self.assertIn("⚠️", md)
+        self.assertIn("**Status**: Attention", md)
         self.assertIn("N+1", md)
 
     def test_includes_entrypoints_table(self) -> None:
@@ -74,7 +74,7 @@ class SummaryTests(unittest.TestCase):
         md = render_summary(summary)
         self.assertIn("GET /users", md)
         self.assertIn("POST /orders", md)
-        self.assertIn("🟢", md)
+        self.assertIn("high 100.0%", md)
 
 
 if __name__ == "__main__":

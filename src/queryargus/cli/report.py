@@ -53,6 +53,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.output
             else input_path.parent / f"{input_path.stem}_queryargus_report"
         )
+        if output_dir.exists() and not output_dir.is_dir():
+            parser.error(
+                "--format html expects --output to be a directory path; "
+                f"got an existing file: {output_dir}"
+            )
         index_path = write_html_report(summary, source_path=input_path, output_dir=output_dir)
         print(f"HTML report written to {index_path}")
     elif args.format == "badge":
@@ -64,8 +69,8 @@ def main(argv: list[str] | None = None) -> int:
             svg = render_badge(summary)
 
         if args.output:
-            Path(args.output).write_text(svg, encoding="utf-8")
-            print(f"Badge written to {args.output}")
+            output_path = _write_output_file(args.output, svg)
+            print(f"Badge written to {output_path}")
         else:
             print(svg)
     elif args.format == "summary":
@@ -73,8 +78,8 @@ def main(argv: list[str] | None = None) -> int:
 
         md = render_summary(summary)
         if args.output:
-            Path(args.output).write_text(md, encoding="utf-8")
-            print(f"Summary written to {args.output}")
+            output_path = _write_output_file(args.output, md)
+            print(f"Summary written to {output_path}")
         else:
             print(md)
     else:
@@ -97,6 +102,15 @@ def load_traces(path: Path) -> list[dict[str, Any]]:
             except json.JSONDecodeError as exc:
                 raise ValueError(f"invalid JSON on line {line_number} of {path}") from exc
     return rows
+
+
+def _write_output_file(path: str | Path, content: str) -> Path:
+    """Write text output, creating parent directories when needed."""
+
+    output_path = Path(path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(content, encoding="utf-8")
+    return output_path
 
 
 def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -400,6 +414,8 @@ def render_index_html(summary: dict[str, Any], *, source_path: Path) -> str:
         if summary["total_queries"]
         else 0.0
     )
+    findings_html = _render_signal_grid(_build_summary_findings(summary, scoped_percentage))
+    next_steps_html = _render_next_steps(_build_summary_next_steps(summary, scoped_percentage))
     entrypoint_rows = (
         "\n".join(_index_entrypoint_row(item) for item in summary["entrypoint_coverage"])
         or '<tr><td colspan="11">No entrypoints captured.</td></tr>'
@@ -428,7 +444,7 @@ def render_index_html(summary: dict[str, Any], *, source_path: Path) -> str:
             _n_plus_one_row(item, include_entrypoint=True)
             for item in summary["top_n_plus_one_sequences"]
         )
-        or '<tr><td colspan="7">No N+1 sequences detected.</td></tr>'
+        or '<tr><td colspan="8">No N+1 sequences detected.</td></tr>'
     )
 
     return f"""<!doctype html>
@@ -492,6 +508,23 @@ def render_index_html(summary: dict[str, Any], *, source_path: Path) -> str:
         {_metric_card("Unscoped queries", summary["unscoped_queries"])}
         {_metric_card("Errors", summary["error_traces"])}
         {_metric_card("N+1 sequences", summary["n_plus_one_sequences_detected"])}
+      </section>
+      <section class="two-col">
+        <section class="panel">
+          <div class="section-head"><h3>Where To Start</h3></div>
+          <p class="muted">
+            Resumo dos sinais mais relevantes para abrir a investigacao sem precisar
+            varrer o relatorio inteiro primeiro.
+          </p>
+          {findings_html}
+        </section>
+        <section class="panel">
+          <div class="section-head"><h3>Recommended Next Steps</h3></div>
+          <p class="muted">
+            Acoes praticas geradas a partir dos traces capturados.
+          </p>
+          {next_steps_html}
+        </section>
       </section>
       <section class="panel">
         <div class="section-head">
@@ -593,7 +626,7 @@ def render_index_html(summary: dict[str, Any], *, source_path: Path) -> str:
           <thead>
             <tr>
               <th>Entrypoint</th><th>Trace</th><th>Fingerprint</th><th>Run</th>
-              <th>SQL ms</th><th>Context</th><th>Confidence</th>
+              <th>SQL ms</th><th>Source</th><th>Context</th><th>Confidence</th>
             </tr>
           </thead>
           <tbody>{n_plus_one_rows}</tbody>
@@ -623,6 +656,12 @@ def render_entrypoint_html(entrypoint: dict[str, Any], *, source_path: Path) -> 
         round((entrypoint["scoped_queries"] / entrypoint["query_count"]) * 100, 1)
         if entrypoint["query_count"]
         else 0.0
+    )
+    findings_html = _render_signal_grid(
+        _build_entrypoint_findings(entrypoint, scoped_percentage)
+    )
+    next_steps_html = _render_next_steps(
+        _build_entrypoint_next_steps(entrypoint, scoped_percentage)
     )
     trace_rows = "\n".join(_trace_row(item) for item in entrypoint["traces"]) or (
         '<tr><td colspan="10">No traces for this entrypoint.</td></tr>'
@@ -662,7 +701,7 @@ def render_entrypoint_html(entrypoint: dict[str, Any], *, source_path: Path) -> 
             _n_plus_one_row(item, include_entrypoint=False)
             for item in entrypoint["n_plus_one_sequences"]
         )
-        or '<tr><td colspan="6">No N+1 sequences detected for this entrypoint.</td></tr>'
+        or '<tr><td colspan="7">No N+1 sequences detected for this entrypoint.</td></tr>'
     )
     adapters = (
         "".join(
@@ -736,6 +775,22 @@ def render_entrypoint_html(entrypoint: dict[str, Any], *, source_path: Path) -> 
         {_metric_card("Unscoped queries", entrypoint["unscoped_queries"])}
         {_metric_card("Errors", entrypoint["error_traces"])}
         {_metric_card("N+1 sequences", entrypoint["n_plus_one_count"])}
+      </section>
+      <section class="two-col">
+        <section class="panel">
+          <div class="section-head"><h3>Where To Start</h3></div>
+          <p class="muted">
+            Sinais principais deste entrypoint para orientar a leitura das tabelas abaixo.
+          </p>
+          {findings_html}
+        </section>
+        <section class="panel">
+          <div class="section-head"><h3>Recommended Next Steps</h3></div>
+          <p class="muted">
+            Sugestoes de investigacao calculadas a partir de coverage, hotspots e N+1.
+          </p>
+          {next_steps_html}
+        </section>
       </section>
       <section class="panel">
         <div class="section-head">
@@ -815,7 +870,7 @@ def render_entrypoint_html(entrypoint: dict[str, Any], *, source_path: Path) -> 
           <thead>
             <tr>
               <th>Trace</th><th>Fingerprint</th><th>Run</th>
-              <th>SQL ms</th><th>Context</th><th>Confidence</th>
+              <th>SQL ms</th><th>Source</th><th>Context</th><th>Confidence</th>
             </tr>
           </thead>
           <tbody>{n_plus_one_rows}</tbody>
@@ -865,21 +920,262 @@ def _shared_styles() -> str:
     return SHARED_CSS
 
 
+def _render_signal_grid(items: list[dict[str, str]]) -> str:
+    cards = []
+    for item in items:
+        cards.append(
+            '<article class="signal-card">'
+            f'<div class="eyebrow">{html.escape(item["eyebrow"])}</div>'
+            f'<h4>{html.escape(item["title"])}</h4>'
+            f'<p>{html.escape(item["body"])}</p>'
+            "</article>"
+        )
+    return f'<div class="signal-grid">{"".join(cards)}</div>'
+
+
+def _render_next_steps(items: list[str]) -> str:
+    rows = "".join(f"<li>{_html_with_code(step)}</li>" for step in items)
+    return f'<ol class="next-steps">{rows}</ol>'
+
+
+def _build_summary_findings(
+    summary: dict[str, Any],
+    scoped_percentage: float,
+) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    top_n_plus_one = next(iter(summary.get("top_n_plus_one_sequences", [])), None)
+    if isinstance(top_n_plus_one, dict):
+        entrypoint = str(top_n_plus_one.get("entrypoint") or "<unknown>")
+        source = str(top_n_plus_one.get("source") or top_n_plus_one.get("context_value") or "-")
+        findings.append(
+            {
+                "eyebrow": "N+1 risk",
+                "title": f"{top_n_plus_one['count']} repeated selects in {entrypoint}",
+                "body": (
+                    f"Start at {source}. The run spans ordinals "
+                    f"{top_n_plus_one['start_ordinal']}-{top_n_plus_one['end_ordinal']} "
+                    f"and consumed {round(float(top_n_plus_one['total_duration_ms']), 3)} ms."
+                ),
+            }
+        )
+
+    top_hotspot = next(iter(summary.get("hotspots", {}).get("fingerprints", [])), None)
+    if isinstance(top_hotspot, dict) and float(top_hotspot.get("share_of_total_sql_ms", 0.0)) >= 35:
+        findings.append(
+            {
+                "eyebrow": "Hotspot",
+                "title": (
+                    f"{round(float(top_hotspot['share_of_total_sql_ms']), 1)}% of SQL time "
+                    "comes from one fingerprint"
+                ),
+                "body": (
+                    f"Inspect fingerprint {str(top_hotspot.get('fingerprint') or '-')[:72]} "
+                    f"with {top_hotspot['query_count']} executions."
+                ),
+            }
+        )
+
+    if summary.get("total_queries", 0) and scoped_percentage < 80:
+        findings.append(
+            {
+                "eyebrow": "Coverage",
+                "title": f"Only {scoped_percentage}% of queries are scoped",
+                "body": (
+                    f"{summary['unscoped_queries']} queries are missing business context, "
+                    "which makes causality harder to explain."
+                ),
+            }
+        )
+
+    if int(summary.get("error_traces", 0)) > 0:
+        findings.append(
+            {
+                "eyebrow": "Errors",
+                "title": f"{summary['error_traces']} traces ended in error",
+                "body": (
+                    "Open the affected entrypoints first because failed flows "
+                    "often hide the most expensive queries."
+                ),
+            }
+        )
+
+    if not findings:
+        findings.append(
+            {
+                "eyebrow": "Healthy baseline",
+                "title": "No obvious report-level red flags detected",
+                "body": (
+                    "Use the entrypoint pages to inspect the busiest flows and "
+                    "confirm this remains true over time."
+                ),
+            }
+        )
+
+    return findings[:4]
+
+
+def _build_summary_next_steps(summary: dict[str, Any], scoped_percentage: float) -> list[str]:
+    steps: list[str] = []
+    top_n_plus_one = next(iter(summary.get("top_n_plus_one_sequences", [])), None)
+    if isinstance(top_n_plus_one, dict):
+        source = str(top_n_plus_one.get("source") or top_n_plus_one.get("context_value") or "-")
+        entrypoint = str(top_n_plus_one.get("entrypoint") or "<unknown>")
+        steps.append(
+            f"Open the entrypoint page for `{entrypoint}` and inspect the loop around `{source}`. "
+            "Prefer batched reads or eager loading over item-by-item fetches."
+        )
+    if summary.get("total_queries", 0) and scoped_percentage < 80:
+        steps.append(
+            "Increase scope coverage with `trace_methods()` on service or repository boundaries, "
+            "or add explicit `trace_scope()` blocks around important loops."
+        )
+    top_hotspot = next(iter(summary.get("hotspots", {}).get("fingerprints", [])), None)
+    if isinstance(top_hotspot, dict) and float(top_hotspot.get("share_of_total_sql_ms", 0.0)) >= 35:
+        steps.append(
+            "Compare the top hotspot fingerprint with the source and scope "
+            "hotspots to decide whether you need a query rewrite, an index, "
+            "or a batching strategy."
+        )
+    if int(summary.get("error_traces", 0)) > 0:
+        steps.append(
+            "Review failed traces before optimizing healthy ones, because "
+            "exceptions often truncate flows and skew the aggregate numbers."
+        )
+    if not steps:
+        steps.append(
+            "Start with the entrypoints that have the highest query count or "
+            "total SQL time and keep this report as a baseline."
+        )
+    return steps[:4]
+
+
+def _build_entrypoint_findings(
+    entrypoint: dict[str, Any],
+    scoped_percentage: float,
+) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    top_n_plus_one = next(iter(entrypoint.get("n_plus_one_sequences", [])), None)
+    if isinstance(top_n_plus_one, dict):
+        n_plus_one_location = str(
+            top_n_plus_one.get("source") or top_n_plus_one.get("context_value") or "-"
+        )
+        n_plus_one_context = str(top_n_plus_one.get("context_value") or "-")
+        findings.append(
+            {
+                "eyebrow": "N+1 risk",
+                "title": f"{top_n_plus_one['count']} repeated selects detected in this flow",
+                "body": (
+                    f"Start at {n_plus_one_location} and check the caller "
+                    f"above `{n_plus_one_context}` for loops."
+                ),
+            }
+        )
+
+    top_hotspot = next(iter(entrypoint.get("hotspots", {}).get("fingerprints", [])), None)
+    if isinstance(top_hotspot, dict) and float(top_hotspot.get("share_of_total_sql_ms", 0.0)) >= 35:
+        findings.append(
+            {
+                "eyebrow": "Hotspot",
+                "title": (
+                    f"{round(float(top_hotspot['share_of_total_sql_ms']), 1)}% "
+                    "of this entrypoint's SQL time is concentrated in one "
+                    "fingerprint"
+                ),
+                "body": (
+                    f"The hottest fingerprint ran {top_hotspot['query_count']} "
+                    "times in this entrypoint."
+                ),
+            }
+        )
+
+    if entrypoint.get("query_count", 0) and scoped_percentage < 80:
+        findings.append(
+            {
+                "eyebrow": "Coverage",
+                "title": f"Only {scoped_percentage}% of queries are scoped here",
+                "body": (
+                    f"{entrypoint['unscoped_queries']} queries are missing "
+                    "scope labels inside this flow."
+                ),
+            }
+        )
+
+    if int(entrypoint.get("error_traces", 0)) > 0:
+        findings.append(
+            {
+                "eyebrow": "Errors",
+                "title": f"{entrypoint['error_traces']} traces failed in this entrypoint",
+                "body": (
+                    "Check whether the expensive queries happen before the "
+                    "exception or are a side effect of retries."
+                ),
+            }
+        )
+
+    if not findings:
+        findings.append(
+            {
+                "eyebrow": "Healthy baseline",
+                "title": "This entrypoint has no obvious red flags",
+                "body": (
+                    "Use the trace and query tables below to confirm whether "
+                    "this should become your expected baseline."
+                ),
+            }
+        )
+    return findings[:4]
+
+
+def _build_entrypoint_next_steps(entrypoint: dict[str, Any], scoped_percentage: float) -> list[str]:
+    steps: list[str] = []
+    top_n_plus_one = next(iter(entrypoint.get("n_plus_one_sequences", [])), None)
+    if isinstance(top_n_plus_one, dict):
+        source = str(top_n_plus_one.get("source") or "-")
+        context = str(top_n_plus_one.get("context_value") or "-")
+        steps.append(
+            f"Inspect `{source}` and the caller above `{context}`. "
+            "In DDD-style code the loop often lives in a service, "
+            "while the repeated query lives in a repository method."
+        )
+    if entrypoint.get("query_count", 0) and scoped_percentage < 80:
+        steps.append(
+            "Add manual scopes around the orchestration layer so the next run "
+            "explains whether the expensive SQL started in the service, "
+            "handler, or repository."
+        )
+    top_hotspot = next(iter(entrypoint.get("hotspots", {}).get("fingerprints", [])), None)
+    if isinstance(top_hotspot, dict) and float(top_hotspot.get("share_of_total_sql_ms", 0.0)) >= 35:
+        steps.append(
+            "Compare the top fingerprint with the source hotspot table below "
+            "to see whether one statement dominates due to repetition or raw latency."
+        )
+    if int(entrypoint.get("error_traces", 0)) > 0:
+        steps.append(
+            "Open the trace table and inspect failed traces first, because "
+            "partial executions can make this entrypoint look noisier than healthy runs."
+        )
+    if not steps:
+        steps.append(
+            "Start with the slowest query samples below and confirm whether "
+            "the current scope labels already explain the flow clearly enough."
+        )
+    return steps[:4]
+
+
+def _html_with_code(text: str) -> str:
+    parts = text.split("`")
+    rendered = []
+    for index, part in enumerate(parts):
+        if index % 2 == 1:
+            rendered.append(f"<code>{html.escape(part)}</code>")
+        else:
+            rendered.append(html.escape(part))
+    return "".join(rendered)
+
+
 def _metric_card(label: str, value: object) -> str:
-    icons = {
-        "Traces with queries": "\U0001f4ca",
-        "Entrypoints": "\U0001f3af",
-        "Manual scopes": "\U0001f527",
-        "Inferred scopes": "\U0001f916",
-        "Unscoped queries": "\u26a0\ufe0f",
-        "Errors": "\U0001f534",
-        "Avg queries / trace": "\U0001f4c8",
-        "N+1 sequences": "\U0001f9f5",
-    }
-    icon = icons.get(label, "\U0001f4cc")
     return (
         '<article class="metric-card">'
-        f'<div class="icon">{icon}</div>'
         f'<div class="label">{html.escape(label)}</div>'
         f'<div class="value">{html.escape(str(value))}</div>'
         "</article>"
@@ -938,6 +1234,7 @@ def _hotspot_row(item: dict[str, Any], *, label_key: str) -> str:
 
 def _n_plus_one_row(item: dict[str, Any], *, include_entrypoint: bool) -> str:
     context_label = str(item.get("context_value") or "-")
+    source_label = str(item.get("source") or "-")
     run_label = f"{item['count']} ({item['start_ordinal']}-{item['end_ordinal']})"
     cells = []
     if include_entrypoint:
@@ -948,6 +1245,7 @@ def _n_plus_one_row(item: dict[str, Any], *, include_entrypoint: bool) -> str:
             f"<td><code>{html.escape(str(item.get('fingerprint') or '-'))}</code></td>",
             f"<td>{html.escape(run_label)}</td>",
             f"<td>{round(float(item['total_duration_ms']), 3)}</td>",
+            f"<td><code>{html.escape(source_label)}</code></td>",
             f"<td><code>{html.escape(context_label)}</code></td>",
             f"<td>{html.escape(str(item.get('confidence') or '-'))}</td>",
         ]

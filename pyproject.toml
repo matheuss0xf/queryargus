@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "queryargus"
-version = "0.1.1"
+version = "0.1.2"
 description = "Scope-aware SQL query tracing for Python applications, tests, and offline reports."
 readme = "README.md"
 requires-python = ">=3.10,<3.15"
